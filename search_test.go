@@ -537,4 +537,19 @@ func TestSearchesAJSONPath(t *testing.T) {
 			t.Errorf("a search for %q found %d translations, want %d", terms, len(hits), want)
 		}
 	}
+
+	// Raw SQL, for an exact match that ignores case and for relevance, reads
+	// the path too.
+	hits, err := crossmodelsearch.New("HALLO").Add[Translation]("title->nl").ExactMatch().IgnoreCase().Get(ctx)
+	if err != nil || len(hits) != 1 {
+		t.Errorf("an exact search that ignores case found %d translations (%v), want 1", len(hits), err)
+	}
+	hits, err = crossmodelsearch.New("hal").Add[Translation]("title->nl").OrderByRelevance().Get(ctx)
+	if err != nil || len(hits) != 1 {
+		t.Errorf("a search by relevance found %d translations (%v), want 1", len(hits), err)
+	}
+	hits, err = crossmodelsearch.New("").Add[Translation]().OrderBy("title->en").Get(ctx)
+	if err != nil || len(hits) != 1 {
+		t.Errorf("a search ordered by a JSON path found %d translations (%v), want 1", len(hits), err)
+	}
 }

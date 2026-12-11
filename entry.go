@@ -124,16 +124,32 @@ func (e modelEntry[M]) withMode(mode db.SearchMode) entry {
 func (e modelEntry[M]) union(p *plan, registration, rank int) (*db.Query, error) {
 	query := e.query
 	if len(p.terms) > 0 && len(e.columns) > 0 {
+		lowered := map[string]string{}
+		if p.ignoreCase && p.exact && !e.fullText {
+			for _, column := range e.columns {
+				if _, _, through := cutRelation(column); through {
+					continue
+				}
+				sql, err := p.column(e.table, column)
+				if err != nil {
+					return nil, err
+				}
+				lowered[column] = "lower(" + sql + ") = ?"
+			}
+		}
 		query = query.WhereGroup(func(q *model.Builder[M]) *model.Builder[M] {
 			if e.fullText {
 				return e.matchFullText(q, p)
 			}
-			return e.match(q, p)
+			return e.match(q, p, lowered)
 		})
 	}
 
 	key := p.dialect.Quote(e.table + "." + e.keyName)
-	order := p.dialect.Quote(e.table + "." + e.order)
+	order, err := p.column(e.table, e.order)
+	if err != nil {
+		return nil, err
+	}
 	if p.dialect == db.Postgres {
 		// PostgreSQL combines the rows of a union only when each column has
 		// one type, so it reads the key and order columns as text.
@@ -161,8 +177,9 @@ func (e modelEntry[M]) union(p *plan, registration, rank int) (*db.Query, error)
 	return q, nil
 }
 
-// match keeps the models with a term in any of the columns.
-func (e modelEntry[M]) match(q *model.Builder[M], p *plan) *model.Builder[M] {
+// match keeps the models with a term in any of the columns. lowered holds
+// the condition of each own column for an exact match that ignores case.
+func (e modelEntry[M]) match(q *model.Builder[M], p *plan, lowered map[string]string) *model.Builder[M] {
 	for _, column := range e.columns {
 		relation, name, through := cutRelation(column)
 		for _, pattern := range p.patterns {
@@ -170,7 +187,7 @@ func (e modelEntry[M]) match(q *model.Builder[M], p *plan) *model.Builder[M] {
 			case through:
 				q = q.OrWhereRelation(relation, name, p.operator, pattern)
 			case p.ignoreCase && p.exact:
-				q = q.OrWhereRaw("lower("+p.dialect.Quote(e.table+"."+column)+") = ?", pattern)
+				q = q.OrWhereRaw(lowered[column], pattern)
 			case p.ignoreCase:
 				q = q.OrWhereLike(column, pattern, false)
 			default:
@@ -229,7 +246,10 @@ func (e modelEntry[M]) relevance(p *plan) (string, []any, error) {
 		if _, _, through := cutRelation(column); through {
 			return "", nil, ErrOrderByRelevance
 		}
-		quoted := p.dialect.Quote(e.table + "." + column)
+		quoted, err := p.column(e.table, column)
+		if err != nil {
+			return "", nil, err
+		}
 		for _, term := range p.terms {
 			term = strings.ToLower(term)
 			counts = append(counts, fmt.Sprintf("coalesce(%[1]s(lower(%[2]s)) - %[1]s(replace(lower(%[2]s), ?, ?)), 0)", length, quoted))

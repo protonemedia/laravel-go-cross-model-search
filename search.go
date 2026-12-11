@@ -340,6 +340,7 @@ type row struct {
 // plan is what every model's part of the union needs to know about the
 // search.
 type plan struct {
+	ctx     context.Context
 	dialect db.Dialect
 	// raw is the search as given, which a full-text search reads itself.
 	raw string
@@ -363,6 +364,7 @@ func (s *Search) plan(ctx context.Context) *plan {
 		terms = []string{s.terms}
 	}
 	p := &plan{
+		ctx:        ctx,
 		dialect:    db.From(ctx).Dialect(),
 		raw:        s.terms,
 		operator:   "like",
@@ -390,6 +392,27 @@ func (s *Search) plan(ctx context.Context) *plan {
 	p.relevance = s.direction == relevance && len(p.terms) > 0
 
 	return p
+}
+
+// column returns the SQL of a model's own column, for the raw SQL of a
+// search. A JSON path, such as title->nl, is compiled by the connection's
+// query grammar, because quoting it as a name would look for a column named
+// "title->nl".
+func (p *plan) column(table, column string) (string, error) {
+	name := table + "." + column
+	if !strings.Contains(column, "->") {
+		return p.dialect.Quote(name), nil
+	}
+	sql, _, err := db.Table(table).Select(name).ToSQL(p.ctx)
+	if err != nil {
+		return "", err
+	}
+	prefix, suffix := "select ", " from "+p.dialect.Quote(table)
+	if !strings.HasPrefix(sql, prefix) || !strings.HasSuffix(sql, suffix) {
+		return "", fmt.Errorf("crossmodelsearch: the column %s compiles to unexpected SQL: %s", name, sql)
+	}
+
+	return sql[len(prefix) : len(sql)-len(suffix)], nil
 }
 
 // compile builds the union of each model's query, wrapped in a query that

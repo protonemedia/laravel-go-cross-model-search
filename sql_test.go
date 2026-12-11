@@ -97,3 +97,16 @@ func TestIgnoringCaseLowersTheColumn(t *testing.T) {
 		t.Errorf("the arguments are %v, want the lowercased term", args)
 	}
 }
+
+func TestJSONPathsCompileInRawSQL(t *testing.T) {
+	search := crossmodelsearch.New("Hallo").
+		Add[Translation]("title->nl").
+		ExactMatch().
+		IgnoreCase()
+
+	sql, _ := compile(t, "postgres://postgres@127.0.0.1/search", search)
+	assertContains(t, sql, `lower("translations"."title"->>'nl') = $1`)
+
+	sql, _ = compile(t, "mysql://root@127.0.0.1/search", search.ExactMatch().IgnoreCase(false).OrderByRelevance())
+	assertContains(t, sql, "coalesce(char_length(lower((case when json_type(json_extract(`translations`.`title`, '$.\"nl\"'))")
+}

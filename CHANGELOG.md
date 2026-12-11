@@ -12,3 +12,4 @@ The first beta of Cross Model Search for Laravel Go. Releases before 1.0 may inc
 - Add `BeginWithWildcard`, `EndWithWildcard`, `ExactMatch`, `IgnoreCase`, `DontParseTerm`, and `When`.
 - Add `Get`, `Paginate`, `SimplePaginate`, `Count`, and `ToSQL` to run or inspect a search.
 - Add `ParseTerms`, `ErrNoModels`, `ErrOrderByRelevance`, and `MissingModelError`.
+- Fix JSON path columns, such as `"title->en"`, in an exact match that ignores case, in relevance ordering, and as the order column. They failed with 'no such column', because the column was quoted as one name.
