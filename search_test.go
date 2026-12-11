@@ -108,6 +108,12 @@ func TestMatchesExactlyAndCanIgnoreCase(t *testing.T) {
 
 	hits, err = search.IgnoreCase(false).Get(ctx)
 	assertLabels(t, hits, err, "Post1")
+
+	// A relationship's column keeps the term's case, so ignoring case never
+	// loses a match there.
+	create(t, ctx, Comment{PostID: 3, Body: "Laravel"})
+	hits, err = crossmodelsearch.New("Laravel").Add[Post]("comments.body").ExactMatch().IgnoreCase().Get(ctx)
+	assertLabels(t, hits, err, "Post3")
 }
 
 func TestIgnoresCaseOfLikeMatches(t *testing.T) {

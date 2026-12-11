@@ -189,6 +189,10 @@ func (s *Search) DontParseTerm() *Search {
 // column. Without it, case matters as it does for the database's like
 // operator: it's ignored on MySQL and SQLite with their default collations,
 // and compared on PostgreSQL.
+//
+// Columns of relationships, such as "comments.body", keep the term's case,
+// because Laravel Go can't lower a relationship's column yet. On PostgreSQL,
+// case matters there even with IgnoreCase.
 func (s *Search) IgnoreCase(enabled ...bool) *Search {
 	c := s.clone()
 	c.ignoreCase = on(enabled)
@@ -347,12 +351,16 @@ type plan struct {
 	// terms are the parsed terms, lowercased when the search ignores case.
 	terms []string
 	// patterns are the terms with their wildcards.
-	patterns   []string
-	operator   string
-	ignoreCase bool
-	exact      bool
-	relevance  bool
-	ranked     bool
+	patterns []string
+	// relationPatterns are the patterns in their original case, for
+	// relationship columns: a relationship's condition can't lower its
+	// column, so a lowered term would miss values with capitals.
+	relationPatterns []string
+	operator         string
+	ignoreCase       bool
+	exact            bool
+	relevance        bool
+	ranked           bool
 }
 
 func (s *Search) plan(ctx context.Context) *plan {
@@ -375,19 +383,22 @@ func (s *Search) plan(ctx context.Context) *plan {
 	if s.exact {
 		p.operator = "="
 	}
+	wildcards := func(term string) string {
+		if s.beginWithWildcard {
+			term = "%" + term
+		}
+		if s.endWithWildcard {
+			term += "%"
+		}
+		return term
+	}
 	for _, term := range terms {
+		p.relationPatterns = append(p.relationPatterns, wildcards(term))
 		if s.ignoreCase {
 			term = strings.ToLower(term)
 		}
-		pattern := term
-		if s.beginWithWildcard {
-			pattern = "%" + pattern
-		}
-		if s.endWithWildcard {
-			pattern += "%"
-		}
 		p.terms = append(p.terms, term)
-		p.patterns = append(p.patterns, pattern)
+		p.patterns = append(p.patterns, wildcards(term))
 	}
 	p.relevance = s.direction == relevance && len(p.terms) > 0
 

@@ -182,10 +182,10 @@ func (e modelEntry[M]) union(p *plan, registration, rank int) (*db.Query, error)
 func (e modelEntry[M]) match(q *model.Builder[M], p *plan, lowered map[string]string) *model.Builder[M] {
 	for _, column := range e.columns {
 		relation, name, through := cutRelation(column)
-		for _, pattern := range p.patterns {
+		for i, pattern := range p.patterns {
 			switch {
 			case through:
-				q = q.OrWhereRelation(relation, name, p.operator, pattern)
+				q = q.OrWhereRelation(relation, name, p.operator, p.relationPatterns[i])
 			case p.ignoreCase && p.exact:
 				q = q.OrWhereRaw(lowered[column], pattern)
 			case p.ignoreCase:

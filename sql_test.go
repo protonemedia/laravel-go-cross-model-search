@@ -110,3 +110,13 @@ func TestJSONPathsCompileInRawSQL(t *testing.T) {
 	sql, _ = compile(t, "mysql://root@127.0.0.1/search", search.ExactMatch().IgnoreCase(false).OrderByRelevance())
 	assertContains(t, sql, "coalesce(char_length(lower((case when json_type(json_extract(`translations`.`title`, '$.\"nl\"'))")
 }
+
+func TestIgnoringCaseKeepsTheTermsCaseForRelationships(t *testing.T) {
+	_, args := compile(t, "postgres://postgres@127.0.0.1/search", crossmodelsearch.New("Great").
+		Add[Post]("title", "comments.body").
+		IgnoreCase())
+
+	if len(args) != 2 || args[0] != "great%" || args[1] != "Great%" {
+		t.Errorf("the arguments are %v, want the lowered term for the title and the term as given for the comments", args)
+	}
+}

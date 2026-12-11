@@ -14,8 +14,8 @@
     {
         "name": "the begin wildcard is left out",
         "file": "search.go",
-        "old": "\t\t\tpattern = \"%\" + pattern",
-        "new": "\t\t\tpattern = \"\" + pattern"
+        "old": "\t\t\tterm = \"%\" + term",
+        "new": "\t\t\tterm = \"\" + term"
     },
     {
         "name": "descending orders ascending",
@@ -74,8 +74,8 @@
     {
         "name": "a relationship column matches with =",
         "file": "entry.go",
-        "old": "\t\t\t\tq = q.OrWhereRelation(relation, name, p.operator, pattern)",
-        "new": "\t\t\t\tq = q.OrWhereRelation(relation, name, \"=\", pattern)"
+        "old": "\t\t\t\tq = q.OrWhereRelation(relation, name, p.operator, p.relationPatterns[i])",
+        "new": "\t\t\t\tq = q.OrWhereRelation(relation, name, \"=\", p.relationPatterns[i])"
     },
     {
         "name": "ordering by relevance through a relationship doesn't fail",
@@ -124,5 +124,17 @@
         "file": "terms.go",
         "old": "\t\tcase c == '\\\\' && quoted && i+1 < len(runes):",
         "new": "\t\tcase false && c == '\\\\' && quoted && i+1 < len(runes):"
+    },
+    {
+        "name": "a relationship column gets the lowered term",
+        "file": "entry.go",
+        "old": "q = q.OrWhereRelation(relation, name, p.operator, p.relationPatterns[i])",
+        "new": "q = q.OrWhereRelation(relation, name, p.operator, p.patterns[i])"
+    },
+    {
+        "name": "a JSON path is quoted as one name in raw SQL",
+        "file": "search.go",
+        "old": "\tif !strings.Contains(column, \"->\") {\n\t\treturn p.dialect.Quote(name), nil\n\t}",
+        "new": "\tif true {\n\t\treturn p.dialect.Quote(name), nil\n\t}"
     }
 ]
