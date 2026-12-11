@@ -1,0 +1,182 @@
+name: CI
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+    quality:
+        name: Quality and Style
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: read
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Setup Go
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+              with:
+                  go-version-file: go.mod
+                  cache-dependency-path: '**/go.sum'
+
+            - name: Check formatting
+              run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+            # The root holds the published module. The docs module and the archive check are modules of their own.
+            - name: Check the module files
+              run: |
+                  for module in . examples/docs scripts/check-module-archive; do
+                      (cd "$module" && go mod tidy -diff && go mod verify)
+                  done
+
+            - name: Run go vet
+              run: |
+                  for module in . examples/docs scripts/check-module-archive; do
+                      (cd "$module" && go vet ./...)
+                  done
+
+            - name: Run staticcheck
+              run: |
+                  for module in . examples/docs scripts/check-module-archive; do
+                      (cd "$module" && go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...)
+                  done
+
+            # Builds the module's zip as the module proxy does for a v* tag, from the files on disk.
+            - name: Check the module archive
+              run: go -C scripts/check-module-archive run .
+
+    tests:
+        name: Tests (${{ matrix.name }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        permissions:
+            contents: read
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    # go.mod requires go.laravel.com v0.3.0, the oldest release the module accepts.
+                    - name: go.laravel.com v0.3.0
+                    - name: newest go.laravel.com
+                      upgrade: true
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Setup Go
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+              with:
+                  go-version-file: go.mod
+                  cache-dependency-path: '**/go.sum'
+
+            - name: Select the newest go.laravel.com
+              if: matrix.upgrade
+              run: |
+                  for module in . examples/docs; do
+                      (cd "$module" && go get go.laravel.com@latest && go mod tidy)
+                  done
+
+            - name: Test the module
+              run: go test -race -cover ./...
+
+            - name: Compile the examples in the docs
+              working-directory: examples/docs
+              run: go test ./...
+
+    docs:
+        name: Docs
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        permissions:
+            contents: read
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # The README coverage and Laravel PHP example checks compare the docs with the Laravel PHP package.
+            - name: Checkout the Laravel PHP package
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: protonemedia/laravel-cross-eloquent-search
+                  path: laravel-cross-eloquent-search
+                  persist-credentials: false
+
+            - name: Install pnpm
+              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+            - name: Setup Node.js
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: 24
+                  cache: pnpm
+
+            - name: Setup PHP
+              uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+              with:
+                  php-version: '8.5'
+                  extensions: pdo_sqlite
+                  coverage: none
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Build the site
+              run: pnpm docs:build
+
+            - name: Check links
+              run: pnpm docs:check-links
+
+            - name: Check README coverage
+              run: pnpm docs:check-readme laravel-cross-eloquent-search/README.md
+
+            # The Laravel PHP checks write into the package they run in, so they get a copy without Git.
+            - name: Install a copy of the Laravel PHP package
+              run: |
+                  cp -R laravel-cross-eloquent-search "$RUNNER_TEMP/laravel-cross-eloquent-search"
+                  rm -rf "$RUNNER_TEMP/laravel-cross-eloquent-search/.git"
+                  composer install --working-dir="$RUNNER_TEMP/laravel-cross-eloquent-search" --no-interaction --no-progress --prefer-dist
+
+            - name: Check Laravel PHP examples
+              run: pnpm docs:check-php "$RUNNER_TEMP/laravel-cross-eloquent-search"
+
+    vulnerabilities:
+        name: Vulnerability Check
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # The newest patch release of the Go version in go.mod, so the check also covers the standard library's fixes.
+            - name: Setup Go
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+              with:
+                  go-version-file: go.mod
+                  check-latest: true
+                  cache-dependency-path: '**/go.sum'
+
+            - name: Check the module
+              run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
