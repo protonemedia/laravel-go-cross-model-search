@@ -1,0 +1,152 @@
+[
+    {
+        "name": "terms no longer end with a wildcard by default",
+        "file": "search.go",
+        "old": "return &Search{terms: terms, endWithWildcard: true, parse: true}",
+        "new": "return &Search{terms: terms, endWithWildcard: false, parse: true}"
+    },
+    {
+        "name": "an exact match compares with like",
+        "file": "search.go",
+        "old": "\t\tp.operator = \"=\"",
+        "new": "\t\tp.operator = \"like\""
+    },
+    {
+        "name": "the begin wildcard is left out",
+        "file": "search.go",
+        "old": "\t\t\tterm = \"%\" + term",
+        "new": "\t\t\tterm = \"\" + term"
+    },
+    {
+        "name": "descending orders ascending",
+        "file": "search.go",
+        "old": "\tif s.direction == descending {\n\t\tdir = db.Desc",
+        "new": "\tif s.direction == relevance {\n\t\tdir = db.Desc"
+    },
+    {
+        "name": "ties order by the last added model first",
+        "file": "search.go",
+        "old": "\t\tOrderBy(\"__registration\").",
+        "new": "\t\tOrderByDesc(\"__registration\")."
+    },
+    {
+        "name": "models left out of the model order come first",
+        "file": "search.go",
+        "old": "\t\t\t\trank = len(s.modelOrder)",
+        "new": "\t\t\t\trank = -1"
+    },
+    {
+        "name": "relevance orders the fewest occurrences first",
+        "file": "search.go",
+        "old": "\t\tordered = ordered.OrderByDesc(\"__relevance\")",
+        "new": "\t\tordered = ordered.OrderBy(\"__relevance\")"
+    },
+    {
+        "name": "ignoring case keeps the term's case",
+        "file": "search.go",
+        "old": "\t\tif s.ignoreCase {\n\t\t\tterm = strings.ToLower(term)\n\t\t}",
+        "new": "\t\tif false {\n\t\t\tterm = strings.ToLower(term)\n\t\t}"
+    },
+    {
+        "name": "the default order column is the key",
+        "file": "entry.go",
+        "old": "\t\tif field.Column == \"updated_at\" {",
+        "new": "\t\tif field.Column == \"created_at\" {"
+    },
+    {
+        "name": "OrderBy orders the first model",
+        "file": "search.go",
+        "old": "\tlast := c.last(\"OrderBy\")\n\tc.entries[last] = c.entries[last].orderedBy(column)",
+        "new": "\tc.last(\"OrderBy\")\n\tc.entries[0] = c.entries[0].orderedBy(column)"
+    },
+    {
+        "name": "an exact match ignoring case compares case",
+        "file": "entry.go",
+        "old": "\tcondition := \"lower(\" + sql + \") = ?\"",
+        "new": "\tcondition := sql + \" = ?\""
+    },
+    {
+        "name": "a like match ignoring case compares case",
+        "file": "entry.go",
+        "old": "\t\tcondition = likeIgnoringCase(p.dialect, sql)",
+        "new": "\t\tcondition = sql + \" like ? escape ?\""
+    },
+    {
+        "name": "a relationship column matches without escaping",
+        "file": "entry.go",
+        "old": "\t\t\t\tvalue = db.Raw(\"? escape ?\", pattern, likeEscape)",
+        "new": "\t\t\t\tvalue = db.Raw(\"?\", pattern)"
+    },
+    {
+        "name": "ordering by relevance through a relationship doesn't fail",
+        "file": "entry.go",
+        "old": "\t\t\treturn \"\", nil, ErrOrderByRelevance",
+        "new": "\t\t\tcontinue"
+    },
+    {
+        "name": "the relevance count replaces the term with itself",
+        "file": "entry.go",
+        "old": "args = append(args, term, string([]rune(term)[1:]))",
+        "new": "args = append(args, term, term)"
+    },
+    {
+        "name": "PostgreSQL reads the key as it is",
+        "file": "entry.go",
+        "old": "\t\tkey = \"cast(\" + key + \" as text)\"",
+        "new": "\t\tkey = \"\" + key"
+    },
+    {
+        "name": "an excluded full-text word is required",
+        "file": "terms.go",
+        "old": "\t\t\t\texcluded = append(excluded, term)",
+        "new": "\t\t\t\trequired = append(required, term)"
+    },
+    {
+        "name": "two double quotes in a phrase are dropped",
+        "file": "terms.go",
+        "old": "\t\t\tterm.WriteRune('\"')\n\t\t\ti++",
+        "new": "\t\t\ti++"
+    },
+    {
+        "name": "a quote inside a term opens a phrase",
+        "file": "terms.go",
+        "old": "\t\tcase c == '\"' && atStart:",
+        "new": "\t\tcase c == '\"' && (atStart || true):"
+    },
+    {
+        "name": "whitespace before a phrase stays in the term",
+        "file": "terms.go",
+        "old": "\t\tcase atStart && term.Len() == 0 && isBlank(c) && opensPhrase(runes[i:]):",
+        "new": "\t\tcase false && atStart && term.Len() == 0 && isBlank(c) && opensPhrase(runes[i:]):"
+    },
+    {
+        "name": "a backslash in a phrase escapes nothing",
+        "file": "terms.go",
+        "old": "\t\tcase c == '\\\\' && quoted && i+1 < len(runes):",
+        "new": "\t\tcase false && c == '\\\\' && quoted && i+1 < len(runes):"
+    },
+    {
+        "name": "a relationship column gets the lowered term",
+        "file": "entry.go",
+        "old": "\t\tfor _, pattern := range p.relationPatterns {",
+        "new": "\t\tfor _, pattern := range p.patterns {"
+    },
+    {
+        "name": "a JSON path is quoted as one name in raw SQL",
+        "file": "search.go",
+        "old": "\tif !strings.Contains(column, \"->\") {\n\t\treturn p.dialect.Quote(name), nil\n\t}",
+        "new": "\tif true {\n\t\treturn p.dialect.Quote(name), nil\n\t}"
+    },
+    {
+        "name": "percent and underscore in a term stay wildcards",
+        "file": "search.go",
+        "old": "\t\tterm = likeEscaper.Replace(term)",
+        "new": "\t\tterm = term + \"\""
+    },
+    {
+        "name": "Through doesn't lower the related column",
+        "file": "entry.go",
+        "old": "\t\t\t\t\tq = matchColumn(q, p, table, column, fail)",
+        "new": "\t\t\t\t\tq = matchColumn(q, &plan{ctx: p.ctx, dialect: p.dialect, patterns: p.relationPatterns, exact: p.exact}, table, column, fail)"
+    }
+]
