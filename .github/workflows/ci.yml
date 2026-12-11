@@ -37,19 +37,19 @@ jobs:
             # The root holds the published module. The docs module and the archive check are modules of their own.
             - name: Check the module files
               run: |
-                  for module in . examples/docs scripts/check-module-archive; do
+                  for module in . examples/docs examples/app scripts/check-module-archive; do
                       (cd "$module" && go mod tidy -diff && go mod verify)
                   done
 
             - name: Run go vet
               run: |
-                  for module in . examples/docs scripts/check-module-archive; do
+                  for module in . examples/docs examples/app scripts/check-module-archive; do
                       (cd "$module" && go vet ./...)
                   done
 
             - name: Run staticcheck
               run: |
-                  for module in . examples/docs scripts/check-module-archive; do
+                  for module in . examples/docs examples/app scripts/check-module-archive; do
                       (cd "$module" && go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...)
                   done
 
@@ -87,7 +87,7 @@ jobs:
             - name: Select the newest go.laravel.com
               if: matrix.upgrade
               run: |
-                  for module in . examples/docs; do
+                  for module in . examples/docs examples/app; do
                       (cd "$module" && go get go.laravel.com@latest && go mod tidy)
                   done
 
@@ -97,6 +97,60 @@ jobs:
             - name: Compile the examples in the docs
               working-directory: examples/docs
               run: go test ./...
+
+    smoke:
+        name: Smoke Tests (${{ matrix.database }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        permissions:
+            contents: read
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - database: SQLite
+                    - database: PostgreSQL
+                      url: postgres://postgres:password@127.0.0.1:5432/search
+                    - database: MySQL
+                      url: mysql://root:password@127.0.0.1:3306/search
+
+        services:
+            postgres:
+                image: postgres:17
+                env:
+                    POSTGRES_PASSWORD: password
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+            mysql:
+                image: mysql:8.4
+                env:
+                    MYSQL_ROOT_PASSWORD: password
+                    MYSQL_DATABASE: search
+                ports:
+                    - 3306:3306
+                options: >-
+                    --health-cmd "mysqladmin ping -ppassword" --health-interval 5s --health-timeout 5s --health-retries 20
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Setup Go
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+              with:
+                  go-version-file: go.mod
+                  cache-dependency-path: '**/go.sum'
+
+            # A minimal application searches through the module over HTTP, on each database.
+            - name: Run the smoke tests
+              working-directory: examples/app
+              env:
+                  DATABASE_URL: ${{ matrix.url }}
+              run: go test -count=1 -v ./...
 
     docs:
         name: Docs
