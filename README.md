@@ -7,10 +7,6 @@ Cross Model Search lets you search through multiple models at once. It supports 
 
 Using Laravel PHP? Use [Laravel Cross Eloquent Search](https://github.com/protonemedia/laravel-cross-eloquent-search) instead.
 
-## Documentation
-
-The documentation lives in the [`docs`](docs) directory. It covers installation, searching, sorting, pagination, relationships, full-text search, and eager loading.
-
 ## Installation
 
 The module is in beta, so the command names its version:
@@ -22,57 +18,9 @@ go mod tidy
 
 The module requires Go 1.27 or higher and Laravel Go 0.3, with MySQL 8.0+, PostgreSQL 12+, or SQLite 3. It needs no registration.
 
-## Usage
+## Documentation
 
-Start a search with the search term, add each model with the columns to search through, and run it:
-
-```go
-package search
-
-import (
-	"fmt"
-
-	crossmodelsearch "github.com/protonemedia/laravel-go-cross-model-search"
-	"go.laravel.com/web"
-
-	"app/models"
-)
-
-func Index(r *web.Request) *web.Response {
-	hits, err := crossmodelsearch.New("howto").
-		Add[models.Post]("title").
-		Add[models.Video]("title").
-		Get(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	for _, hit := range hits {
-		switch hit := hit.(type) {
-		case models.Post:
-			fmt.Println("Post:", hit.Title)
-		case models.Video:
-			fmt.Println("Video:", hit.Title)
-		}
-	}
-
-	return web.JSON(hits)
-}
-```
-
-The [documentation](docs/searching.md) covers everything else a search may do, from wildcards and sorting to pagination and relationships.
-
-## Testing
-
-```bash
-go test -race ./...
-```
-
-The tests run against in-memory SQLite, and compare the SQL that a search compiles for MySQL and PostgreSQL. The module in `examples/docs` compiles every Laravel Go example in the documentation:
-
-```bash
-cd examples/docs && go test ./...
-```
+**Read the documentation at [protone.media/open-source-docs/laravel-cross-model-search](https://protone.media/open-source-docs/laravel-cross-model-search/introduction).** It covers installation, searching, sorting, pagination, relationships, and full-text search, with each example for Laravel PHP, Laravel Rust, and Laravel Go.
 
 ## License
 
