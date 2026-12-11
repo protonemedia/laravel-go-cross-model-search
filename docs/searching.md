@@ -450,6 +450,8 @@ hits, err := crossmodelsearch.New("Laravel").
 
 The database's collation decides whether case matters for `=`. The default collations of PostgreSQL and SQLite compare case, and MySQL's don't.
 
+An exact match still splits the search term into keywords, so `eloquent howto` matches values that equal *eloquent* or *howto*, and not *Eloquent howto*. To match a whole value of several words, wrap it in double quotes or turn off parsing, as described in [Multi-word Search](#multi-word-search).
+
 ### Ignoring Case {#ignoring-case}
 
 The `ignoreCase` method lowercases each keyword and compares it with the lowercased column. Combined with an exact match, it finds *Laravel*, *laravel*, and *LARAVEL*, but not *Laravel tips*:
@@ -494,6 +496,8 @@ hits, err := crossmodelsearch.New("laravel").
 :::
 
 Laravel Rust's other matches already ignore case, so `ignore_case` only changes exact matches there. In Laravel PHP and Laravel Go, it also makes `LIKE` matches ignore case on PostgreSQL.
+
+Laravel Go can't lower the column of a [relationship](/columns-and-relationships#search-through-nested-relationships) yet, so `IgnoreCase` leaves relationship columns such as `comments.body` as they are, and searches them with the keyword as you wrote it. On MySQL and SQLite, their matches still ignore case. On PostgreSQL, case matters for them.
 
 ### Multi-word Search {#multi-word-search}
 

@@ -80,6 +80,7 @@ Most features are available in every implementation. These are available in some
 | [JSON path columns](/columns-and-relationships#multiple-columns-per-model), such as `'title->nl'` | Yes | No | Yes |
 | Table prefixes | Yes | No, because Laravel Rust connections have no table prefix | No, because Laravel Go connections have no table prefix |
 | [Prefix matches in PostgreSQL full-text search](/columns-and-relationships#database-differences) | Yes | No | No |
+| [Ignoring case in relationship columns on PostgreSQL](/searching#ignoring-case) | Yes | Yes | No. The relationship's column is compared with the keyword as you wrote it. |
 | Customizing the *updated* column | Yes | No | No. Call `OrderBy` after `Add`. |
 | [Typed results with an exhaustive `match`](/searching#handling-the-results) | No | Yes | No. Use a type switch. |
 | [Compile-time checks of columns and relationships](/columns-and-relationships#search-through-nested-relationships) | No | Yes | No. A column the model doesn't have panics where you add the model. |
