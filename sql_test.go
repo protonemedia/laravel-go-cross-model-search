@@ -50,8 +50,8 @@ func TestPostgreSQLReadsTheKeyAndOrderColumnsAsText(t *testing.T) {
 		" union all ",
 		`order by "__order" asc, "__registration" asc, "__key" asc`,
 	)
-	if len(args) != 2 || args[0] != "foo%" || args[1] != "foo%" {
-		t.Errorf("the arguments are %v, want the pattern for each model", args)
+	if len(args) != 4 || args[0] != "foo%" || args[1] != `\` || args[2] != "foo%" {
+		t.Errorf("the arguments are %v, want the pattern and the escape character for each model", args)
 	}
 }
 
@@ -65,7 +65,7 @@ func TestMySQLCountsRelevanceWithCharLength(t *testing.T) {
 		"`posts`.`id` as __key",
 		"order by `__relevance` desc, `__order` asc",
 	)
-	want := []any{"apple", "pple", "ipad", "pad", "Apple%", "iPad%"}
+	want := []any{"apple", "pple", "ipad", "pad", "Apple%", `\`, "iPad%", `\`}
 	if len(args) != len(want) {
 		t.Fatalf("the arguments are %v, want %v", args, want)
 	}
@@ -112,11 +112,27 @@ func TestJSONPathsCompileInRawSQL(t *testing.T) {
 }
 
 func TestIgnoringCaseKeepsTheTermsCaseForRelationships(t *testing.T) {
-	_, args := compile(t, "postgres://postgres@127.0.0.1/search", crossmodelsearch.New("Great").
+	sql, args := compile(t, "postgres://postgres@127.0.0.1/search", crossmodelsearch.New("Great").
 		Add[Post]("title", "comments.body").
 		IgnoreCase())
 
-	if len(args) != 2 || args[0] != "great%" || args[1] != "Great%" {
+	assertContains(t, sql, `"posts"."title"::text ilike $1 escape $2`, `"comments"."body" like $3 escape $4`)
+	if len(args) != 4 || args[0] != "great%" || args[2] != "Great%" {
 		t.Errorf("the arguments are %v, want the lowered term for the title and the term as given for the comments", args)
 	}
+}
+
+func TestThroughLowersTheRelatedColumn(t *testing.T) {
+	search := crossmodelsearch.New("Great_").
+		Add[Post]().Through[Post, Comment]("comments", "body").
+		IgnoreCase()
+
+	sql, args := compile(t, "postgres://postgres@127.0.0.1/search", search)
+	assertContains(t, sql, `"comments"."body"::text ilike $1 escape $2`)
+	if len(args) != 2 || args[0] != `great\_%` {
+		t.Errorf("the arguments are %v, want the lowered, escaped pattern", args)
+	}
+
+	sql, _ = compile(t, "mysql://root@127.0.0.1/search", search.ExactMatch())
+	assertContains(t, sql, "lower(`comments`.`body`) = ?")
 }

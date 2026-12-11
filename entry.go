@@ -34,6 +34,9 @@ type modelEntry[M any] struct {
 	order    string
 	fullText bool
 	mode     db.SearchMode
+	// related matches the terms in the columns of relationships added with
+	// [Search.Through].
+	related []func(q *model.Builder[M], p *plan, fail *error) *model.Builder[M]
 }
 
 func newEntry[M any](query *model.Builder[M], columns []string, fullText bool) modelEntry[M] {
@@ -121,28 +124,46 @@ func (e modelEntry[M]) withMode(mode db.SearchMode) entry {
 	return e
 }
 
+// through returns the entry with the columns of a relationship to models R,
+// matched as M's own columns are.
+func through[M, R any](e modelEntry[M], relation string, columns []string) modelEntry[M] {
+	if e.fullText {
+		panic(fmt.Sprintf("crossmodelsearch: a full-text search can't search through %s's relationships yet, such as %q", e.model().Name(), relation))
+	}
+	// Check the relationship and the columns now, so a typo panics where the
+	// search adds them.
+	e.query.WhereHas(relation, func(q *model.Builder[R]) *model.Builder[R] { return q })
+	for _, column := range columns {
+		model.Query[R]().Select(column)
+	}
+	table := tableName[R]()
+	e.related = append(slices.Clip(e.related), func(q *model.Builder[M], p *plan, fail *error) *model.Builder[M] {
+		return q.OrWhereHas(relation, func(q *model.Builder[R]) *model.Builder[R] {
+			return q.WhereGroup(func(q *model.Builder[R]) *model.Builder[R] {
+				for _, column := range columns {
+					q = matchColumn(q, p, table, column, fail)
+				}
+				return q
+			})
+		})
+	})
+
+	return e
+}
+
 func (e modelEntry[M]) union(p *plan, registration, rank int) (*db.Query, error) {
 	query := e.query
-	if len(p.terms) > 0 && len(e.columns) > 0 {
-		lowered := map[string]string{}
-		if p.ignoreCase && p.exact && !e.fullText {
-			for _, column := range e.columns {
-				if _, _, through := cutRelation(column); through {
-					continue
-				}
-				sql, err := p.column(e.table, column)
-				if err != nil {
-					return nil, err
-				}
-				lowered[column] = "lower(" + sql + ") = ?"
-			}
-		}
+	var err error
+	if len(p.terms) > 0 && len(e.columns)+len(e.related) > 0 {
 		query = query.WhereGroup(func(q *model.Builder[M]) *model.Builder[M] {
 			if e.fullText {
 				return e.matchFullText(q, p)
 			}
-			return e.match(q, p, lowered)
+			return e.match(q, p, &err)
 		})
+	}
+	if err != nil {
+		return nil, err
 	}
 
 	key := p.dialect.Quote(e.table + "." + e.keyName)
@@ -177,26 +198,83 @@ func (e modelEntry[M]) union(p *plan, registration, rank int) (*db.Query, error)
 	return q, nil
 }
 
-// match keeps the models with a term in any of the columns. lowered holds
-// the condition of each own column for an exact match that ignores case.
-func (e modelEntry[M]) match(q *model.Builder[M], p *plan, lowered map[string]string) *model.Builder[M] {
+// match keeps the models with a term in any of the columns. It sets fail
+// when a column's SQL can't be built.
+func (e modelEntry[M]) match(q *model.Builder[M], p *plan, fail *error) *model.Builder[M] {
 	for _, column := range e.columns {
 		relation, name, through := cutRelation(column)
-		for i, pattern := range p.patterns {
-			switch {
-			case through:
-				q = q.OrWhereRelation(relation, name, p.operator, p.relationPatterns[i])
-			case p.ignoreCase && p.exact:
-				q = q.OrWhereRaw(lowered[column], pattern)
-			case p.ignoreCase:
-				q = q.OrWhereLike(column, pattern, false)
-			default:
-				q = q.OrWhere(column, p.operator, pattern)
+		if !through {
+			q = matchColumn(q, p, e.table, column, fail)
+			continue
+		}
+		// A relationship's condition can't lower its column, so it gets the
+		// patterns in their original case.
+		for _, pattern := range p.relationPatterns {
+			value := any(pattern)
+			if !p.exact {
+				value = db.Raw("? escape ?", pattern, likeEscape)
 			}
+			q = q.OrWhereRelation(relation, name, p.operator, value)
+		}
+	}
+	for _, related := range e.related {
+		q = related(q, p, fail)
+	}
+
+	return q
+}
+
+// matchColumn keeps the rows of table whose column matches one of the
+// patterns.
+func matchColumn[X any](q *model.Builder[X], p *plan, table, column string, fail *error) *model.Builder[X] {
+	if !p.ignoreCase {
+		for _, pattern := range p.patterns {
+			if p.exact {
+				q = q.OrWhere(column, "=", pattern)
+			} else {
+				q = q.OrWhere(column, "like", db.Raw("? escape ?", pattern, likeEscape))
+			}
+		}
+		return q
+	}
+
+	sql, err := p.column(table, column)
+	if err != nil {
+		*fail = err
+		return q
+	}
+	condition := "lower(" + sql + ") = ?"
+	if !p.exact {
+		condition = likeIgnoringCase(p.dialect, sql)
+	}
+	for _, pattern := range p.patterns {
+		if p.exact {
+			q = q.OrWhereRaw(condition, pattern)
+		} else {
+			q = q.OrWhereRaw(condition, pattern, likeEscape)
 		}
 	}
 
 	return q
+}
+
+// likeEscape escapes the characters of a like pattern that match more than
+// themselves, as the framework's search package does.
+const likeEscape = `\`
+
+var likeEscaper = strings.NewReplacer(likeEscape, likeEscape+likeEscape, "%", likeEscape+"%", "_", likeEscape+"_")
+
+// likeIgnoringCase returns a condition that column matches a pattern,
+// ignoring case, with the pattern and the escape character as its arguments.
+func likeIgnoringCase(dialect db.Dialect, column string) string {
+	switch dialect {
+	case db.Postgres:
+		return column + "::text ilike ? escape ?"
+	case db.MySQL, db.MariaDB:
+		return "lower(" + column + ") like lower(?) escape ?"
+	}
+
+	return column + " like ? escape ?"
 }
 
 // matchFullText keeps the models that the database's full-text search
@@ -214,17 +292,20 @@ func (e modelEntry[M]) matchFullText(q *model.Builder[M], p *plan) *model.Builde
 	// SQLite has no full-text search, so each word must appear in one of the
 	// columns, and each word with a - in front must appear in none.
 	required, excluded := fullTextTerms(p.raw)
+	contains := func(term string) db.Expr {
+		return db.Raw("? escape ?", "%"+likeEscaper.Replace(term)+"%", likeEscape)
+	}
 	for _, term := range required {
 		q = q.WhereGroup(func(q *model.Builder[M]) *model.Builder[M] {
 			for _, column := range e.columns {
-				q = q.OrWhere(column, "like", "%"+term+"%")
+				q = q.OrWhere(column, "like", contains(term))
 			}
 			return q
 		})
 	}
 	for _, term := range excluded {
 		for _, column := range e.columns {
-			q = q.Where(column, "not like", "%"+term+"%")
+			q = q.Where(column, "not like", contains(term))
 		}
 	}
 
@@ -239,6 +320,9 @@ func (e modelEntry[M]) relevance(p *plan) (string, []any, error) {
 	length := "char_length"
 	if p.dialect == db.SQLite {
 		length = "length"
+	}
+	if len(e.related) > 0 {
+		return "", nil, ErrOrderByRelevance
 	}
 	var counts []string
 	var args []any

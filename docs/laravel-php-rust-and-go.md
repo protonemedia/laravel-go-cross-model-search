@@ -28,7 +28,7 @@ Every implementation searches several models with one union query, sorts and pag
 | Add a model | `add(Post::class, 'title')` | `add(Post::title)` | `Add[models.Post]("title")` |
 | [Constrain a model](/columns-and-relationships#constraints-and-scoped-queries) | `add(Post::published(), 'title')` | `add_query(Post::query().filter(Post::is_published()), Post::title)` | `AddQuery(model.Query[models.Post]().Scope(models.Published), "title")` |
 | [Several columns](/columns-and-relationships#multiple-columns-per-model) | `['title', 'body']` | `(Post::title, Post::body)` | `"title", "body"` |
-| [Relationships](/columns-and-relationships#search-through-nested-relationships) | `'posts.user.biography'` | `through(Video::posts, through(Post::user, User::biography))` | `"posts.user.biography"` |
+| [Relationships](/columns-and-relationships#search-through-nested-relationships) | `'posts.user.biography'` | `through(Video::posts, through(Post::user, User::biography))` | `"posts.user.biography"`, or `Through[models.Video, models.User]("posts.user", "biography")` |
 | [Full-text relationships](/columns-and-relationships#searching-relationships) | `['posts' => ['title', 'body']]` | `through(Page::posts, (Post::title, Post::body))` | `WhereHas` with `db.FullText` on the model's query |
 | [Order column](/searching#ordering-by-a-column) | Third argument of `add`, or `orderBy('published_at')` after `add` | `order_by(Post::published_at)` | `OrderBy("published_at")` after `Add` |
 | [Order by model](/searching#ordering-by-model-type) | `orderByModel([Post::class, Video::class])` | `order_by_model::<(Post, Video)>()` | `OrderByModel(models.Post{}, models.Video{})` |
@@ -46,7 +46,7 @@ Every implementation searches several models with one union query, sorts and pag
 | | Laravel PHP | Laravel Rust | Laravel Go |
 | --- | --- | --- | --- |
 | [Default order column](/searching#basic-usage) | The model's *updated* column, which the model may customize, or else its primary key | The model's `updated_at` field, or else its primary key | The model's `updated_at` column, or else its primary key |
-| [`%` and `_` in a term](/searching#wildcards) | Wildcards | Match only themselves | Wildcards |
+| [`%` and `_` in a term](/searching#wildcards) | Wildcards | Match only themselves | Match only themselves, escaped with a backslash |
 | [Case in `LIKE` matches](/searching#wildcards) | Ignored on MySQL and SQLite with their default collations, and compared on PostgreSQL unless you call `ignoreCase` | Ignored on every database | Ignored on MySQL and SQLite with their default collations, and compared on PostgreSQL unless you call `IgnoreCase` |
 | [Both wildcards off](/searching#wildcards) | `column LIKE 'term'` | `lower(column) = lower(term)` | `column LIKE 'term'` |
 | [The keyword `0`](/searching#multi-word-search) | Left out, so the search matches every model | Searched for | Searched for |
@@ -62,6 +62,8 @@ Every implementation searches several models with one union query, sorts and pag
 | [Missing model at load time](/how-it-works#errors) | `null` in the results | `MissingModelError` | `*MissingModelError` |
 | [No models added](/how-it-works#errors) | `Error` from the empty union | `NoModelsError` | `ErrNoModels` |
 | Connection | The first model's connection | The first model's `#[model(connection)]`, or the default connection | The connection of the context you pass |
+
+A search term may hold the characters that `LIKE` gives a meaning to. In Laravel PHP, `%` and `_` stay wildcards, so a search for `100%` also finds *1000*. Laravel Rust and Laravel Go match them as typed: Laravel Rust through the framework's escaping, and Laravel Go by putting a backslash before each `%`, `_`, and `\` and adding `escape '\'` to the condition, as Laravel Go's own `search` package does. An exact match compares with `=`, so it needs no escaping in any implementation.
 
 ## Feature Availability {#feature-availability}
 
@@ -80,7 +82,7 @@ Most features are available in every implementation. These are available in some
 | [JSON path columns](/columns-and-relationships#multiple-columns-per-model), such as `'title->nl'` | Yes | No | Yes |
 | Table prefixes | Yes | No, because Laravel Rust connections have no table prefix | No, because Laravel Go connections have no table prefix |
 | [Prefix matches in PostgreSQL full-text search](/columns-and-relationships#database-differences) | Yes | No | No |
-| [Ignoring case in relationship columns on PostgreSQL](/searching#ignoring-case) | Yes | Yes | No. The relationship's column is compared with the keyword as you wrote it. |
+| [Ignoring case in relationship columns on PostgreSQL](/searching#ignoring-case) | Yes | Yes | With `Through`. A column in dot notation, such as `"comments.body"`, is compared with the keyword as you wrote it. |
 | Customizing the *updated* column | Yes | No | No. Call `OrderBy` after `Add`. |
 | [Typed results with an exhaustive `match`](/searching#handling-the-results) | No | Yes | No. Use a type switch. |
 | [Compile-time checks of columns and relationships](/columns-and-relationships#search-through-nested-relationships) | No | Yes | No. A column the model doesn't have panics where you add the model. |

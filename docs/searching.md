@@ -401,7 +401,7 @@ The implementations treat a few terms differently:
 
 | | Laravel PHP | Laravel Rust | Laravel Go |
 | --- | --- | --- | --- |
-| `%` and `_` in a term | Wildcards, so `100%` also matches `1000` | Match only themselves | Wildcards, so `100%` also matches `1000` |
+| `%` and `_` in a term | Wildcards, so `100%` also matches `1000` | Match only themselves | Match only themselves, so `100%` doesn't match `1000` |
 | Case | Ignored on MySQL and SQLite with their default collations. Compared on PostgreSQL, unless you call [`ignoreCase`](#ignoring-case). | Ignored on every database. PostgreSQL uses `ilike`. | Ignored on MySQL and SQLite with their default collations. Compared on PostgreSQL, unless you call [`IgnoreCase`](#ignoring-case). |
 | Both wildcards off | `column LIKE 'term'` | `lower(column) = lower(term)` | `column LIKE 'term'` |
 
@@ -497,7 +497,7 @@ hits, err := crossmodelsearch.New("laravel").
 
 Laravel Rust's other matches already ignore case, so `ignore_case` only changes exact matches there. In Laravel PHP and Laravel Go, it also makes `LIKE` matches ignore case on PostgreSQL.
 
-Laravel Go can't lower the column of a [relationship](/columns-and-relationships#search-through-nested-relationships) yet, so `IgnoreCase` leaves relationship columns such as `comments.body` as they are, and searches them with the keyword as you wrote it. On MySQL and SQLite, their matches still ignore case. On PostgreSQL, case matters for them.
+In Laravel Go, `IgnoreCase` lowers a relationship's column only when you add it with [`Through`](/columns-and-relationships#typed-relationships-in-laravel-go), which knows the related model. A relationship column in dot notation, such as `"comments.body"`, is searched with the keyword as you wrote it. On MySQL and SQLite, its matches still ignore case. On PostgreSQL, case matters for it.
 
 ### Multi-word Search {#multi-word-search}
 

@@ -219,18 +219,36 @@ func TestMatchesTheStartOfAValueUnlessTheEndWildcardIsOff(t *testing.T) {
 }
 
 // As in Laravel PHP, % and _ in a term are wildcards of the like operator.
-func TestWildcardsInTermsAreWildcards(t *testing.T) {
+func TestPercentUnderscoreAndBackslashInTermsMatchThemselves(t *testing.T) {
 	client := newClient(t)
 	ctx := client.Context()
 	create(t, ctx, Post{Title: "100% done", UpdatedAt: at(1)})
 	create(t, ctx, Post{Title: "1000 things", UpdatedAt: at(2)})
-	create(t, ctx, Post{Title: "200 things", UpdatedAt: at(3)})
+	create(t, ctx, Post{Title: "_00 things", UpdatedAt: at(3)})
+	create(t, ctx, Post{Title: "200 things", UpdatedAt: at(4)})
+	create(t, ctx, Post{Title: `C:\Users`, UpdatedAt: at(5)})
+	create(t, ctx, Post{Title: "C:Users", UpdatedAt: at(6)})
 
-	hits, err := crossmodelsearch.New("100%").Add[Post]("title").Get(ctx)
-	assertLabels(t, hits, err, "Post1", "Post2")
+	for _, ignoreCase := range []bool{false, true} {
+		find := func(terms string) ([]any, error) {
+			return crossmodelsearch.New(terms).Add[Post]("title").IgnoreCase(ignoreCase).Get(ctx)
+		}
 
-	hits, err = crossmodelsearch.New("_00").Add[Post]("title").Get(ctx)
-	assertLabels(t, hits, err, "Post1", "Post2", "Post3")
+		hits, err := find("100%")
+		assertLabels(t, hits, err, "Post1")
+
+		hits, err = find("_00")
+		assertLabels(t, hits, err, "Post3")
+
+		hits, err = find(`C:\`)
+		assertLabels(t, hits, err, "Post5")
+	}
+
+	// Relationship columns escape the terms too.
+	create(t, ctx, Comment{PostID: 1, Body: "_00 points", UpdatedAt: at(1)})
+	create(t, ctx, Comment{PostID: 2, Body: "100 points", UpdatedAt: at(2)})
+	hits, err := crossmodelsearch.New("_00").Add[Post]("comments.body").Get(ctx)
+	assertLabels(t, hits, err, "Post1")
 }
 
 func TestOrdersByACustomColumnAndDirection(t *testing.T) {
@@ -497,6 +515,37 @@ func TestAReusedSearchStaysUnchanged(t *testing.T) {
 	assertLabels(t, hits, err, "Video1", "Post1")
 }
 
+func TestSearchesThroughTypedRelationships(t *testing.T) {
+	client := newClient(t)
+	ctx := client.Context()
+	user := create(t, ctx, User{Biography: ptr("Solution Architect")})
+	video := create(t, ctx, Video{Title: "bar", UpdatedAt: at(1)})
+	post := create(t, ctx, Post{Title: "foo", VideoID: &video.ID, UserID: &user.ID, UpdatedAt: at(2)})
+	create(t, ctx, Post{Title: "qux", UpdatedAt: at(3)})
+	create(t, ctx, Comment{PostID: post.ID, Body: "The Solution", UpdatedAt: at(1)})
+
+	// SQLite compares case with =, so only Through, which lowers the
+	// related column, finds the comment and the biography.
+	hits, err := crossmodelsearch.New(`"the solution" "solution architect"`).
+		Add[Post]("title").Through[Post, Comment]("comments", "body").
+		Add[Video]().Through[Video, User]("posts.user", "biography").
+		ExactMatch().IgnoreCase().
+		Get(ctx)
+	assertLabels(t, hits, err, "Video1", "Post1")
+
+	hits, err = crossmodelsearch.New(`"the solution"`).Add[Post]("comments.body").ExactMatch().IgnoreCase().Get(ctx)
+	assertLabels(t, hits, err)
+
+	// The model's own columns still match.
+	hits, err = crossmodelsearch.New("qux").Add[Post]("title").Through[Post, Comment]("comments", "body").Get(ctx)
+	assertLabels(t, hits, err, "Post2")
+
+	_, err = crossmodelsearch.New("qux").Add[Post]("title").Through[Post, Comment]("comments", "body").OrderByRelevance().Get(ctx)
+	if !errors.Is(err, crossmodelsearch.ErrOrderByRelevance) {
+		t.Errorf("ordering by relevance through a relationship returned %v, want ErrOrderByRelevance", err)
+	}
+}
+
 func TestPanicsOnAColumnTheModelDoesntHave(t *testing.T) {
 	cases := map[string]func(){
 		"own column":      func() { crossmodelsearch.New("").Add[Post]("titel") },
@@ -507,6 +556,21 @@ func TestPanicsOnAColumnTheModelDoesntHave(t *testing.T) {
 		"like model mode": func() { crossmodelsearch.New("").Add[Post]("title").FullTextMode(db.Boolean) },
 		"full-text relationship": func() {
 			crossmodelsearch.New("").AddFullText[Post]("comments.body")
+		},
+		"through another model": func() {
+			crossmodelsearch.New("").Add[Video]().Through[Post, Comment]("comments", "body")
+		},
+		"through a missing relationship": func() {
+			crossmodelsearch.New("").Add[Post]().Through[Post, Comment]("coments", "body")
+		},
+		"through the wrong model": func() {
+			crossmodelsearch.New("").Add[Post]().Through[Post, User]("comments", "body")
+		},
+		"through a missing column": func() {
+			crossmodelsearch.New("").Add[Post]().Through[Post, Comment]("comments", "bdy")
+		},
+		"full-text through": func() {
+			crossmodelsearch.New("").AddFullText[Post]("title").Through[Post, Comment]("comments", "body")
 		},
 	}
 	for name, add := range cases {

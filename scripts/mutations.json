@@ -62,20 +62,20 @@
     {
         "name": "an exact match ignoring case compares case",
         "file": "entry.go",
-        "old": "\t\t\tcase p.ignoreCase && p.exact:",
-        "new": "\t\t\tcase false && p.ignoreCase && p.exact:"
+        "old": "\tcondition := \"lower(\" + sql + \") = ?\"",
+        "new": "\tcondition := sql + \" = ?\""
     },
     {
         "name": "a like match ignoring case compares case",
         "file": "entry.go",
-        "old": "\t\t\t\tq = q.OrWhereLike(column, pattern, false)",
-        "new": "\t\t\t\tq = q.OrWhereLike(column, pattern, true)"
+        "old": "\t\tcondition = likeIgnoringCase(p.dialect, sql)",
+        "new": "\t\tcondition = sql + \" like ? escape ?\""
     },
     {
-        "name": "a relationship column matches with =",
+        "name": "a relationship column matches without escaping",
         "file": "entry.go",
-        "old": "\t\t\t\tq = q.OrWhereRelation(relation, name, p.operator, p.relationPatterns[i])",
-        "new": "\t\t\t\tq = q.OrWhereRelation(relation, name, \"=\", p.relationPatterns[i])"
+        "old": "\t\t\t\tvalue = db.Raw(\"? escape ?\", pattern, likeEscape)",
+        "new": "\t\t\t\tvalue = db.Raw(\"?\", pattern)"
     },
     {
         "name": "ordering by relevance through a relationship doesn't fail",
@@ -128,13 +128,25 @@
     {
         "name": "a relationship column gets the lowered term",
         "file": "entry.go",
-        "old": "q = q.OrWhereRelation(relation, name, p.operator, p.relationPatterns[i])",
-        "new": "q = q.OrWhereRelation(relation, name, p.operator, p.patterns[i])"
+        "old": "\t\tfor _, pattern := range p.relationPatterns {",
+        "new": "\t\tfor _, pattern := range p.patterns {"
     },
     {
         "name": "a JSON path is quoted as one name in raw SQL",
         "file": "search.go",
         "old": "\tif !strings.Contains(column, \"->\") {\n\t\treturn p.dialect.Quote(name), nil\n\t}",
         "new": "\tif true {\n\t\treturn p.dialect.Quote(name), nil\n\t}"
+    },
+    {
+        "name": "percent and underscore in a term stay wildcards",
+        "file": "search.go",
+        "old": "\t\tterm = likeEscaper.Replace(term)",
+        "new": "\t\tterm = term + \"\""
+    },
+    {
+        "name": "Through doesn't lower the related column",
+        "file": "entry.go",
+        "old": "\t\t\t\t\tq = matchColumn(q, p, table, column, fail)",
+        "new": "\t\t\t\t\tq = matchColumn(q, &plan{ctx: p.ctx, dialect: p.dialect, patterns: p.relationPatterns, exact: p.exact}, table, column, fail)"
     }
 ]

@@ -222,6 +222,35 @@ A model matches when at least one of its related models matches. The Laravel Rus
 
 Laravel PHP and Laravel Go don't support ordering by relevance when you search through relationships, and Laravel Rust counts only the model's own columns. See [Ordering by Relevance](/searching#ordering-by-relevance) for details.
 
+### Typed Relationships in Laravel Go {#typed-relationships-in-laravel-go}
+
+Dot notation names the relationship, but not the related model. If you [ignore case](/searching#ignoring-case), Laravel Go needs that model to lower the related column, so dot notation keeps the column as it is, and on PostgreSQL case still matters there. The `Through` method takes the model and the related model as type arguments, and the relationship and its columns as arguments. It applies to the model added last, and a nested relationship such as `"posts.user"` names the last model:
+
+::: code-group
+
+```go [Laravel Go]
+# import (
+# 	crossmodelsearch "github.com/protonemedia/laravel-go-cross-model-search"
+# 	"go.laravel.com/web"
+#
+# 	"app/models"
+# )
+#
+# func _(r *web.Request) *web.Response {
+hits, err := crossmodelsearch.New("solution").
+	Add[models.Post]("title").Through[models.Post, models.Comment]("comments", "body").
+	Add[models.Video]().Through[models.Video, models.User]("posts.user", "biography").
+	IgnoreCase().
+	Get(r)
+# 	_, _ = hits, err
+# 	return nil
+# }
+```
+
+:::
+
+Laravel PHP and Laravel Rust lower related columns on every database, so they need no such method. `Through` panics where you call it when the model added last isn't the first type argument, or when the relationship or column doesn't exist.
+
 ## Full-Text Search {#full-text-search}
 
 The `addFullText` method searches a model with your database's native full-text search, and its options choose how the database reads the terms, such as MySQL's boolean mode. In Laravel Rust, the `add_full_text` method takes the model's columns, as `add` does, and the `add_full_text_with` method also takes a function that configures the framework's `db::search` condition. To constrain the model, pass a query first to `add_full_text_query` or `add_full_text_query_with`. In Laravel Go, the `AddFullText` method takes the model's columns, and the `FullTextMode` method after it chooses how the database reads the terms. To constrain the model, pass a query to `AddFullTextQuery`:

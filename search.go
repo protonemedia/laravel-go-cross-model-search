@@ -74,6 +74,26 @@ func (s *Search) AddQuery[M any](query *model.Builder[M], columns ...string) *Se
 	return s.adding(newEntry(query, columns, false))
 }
 
+// Through searches columns of the models R that relation holds, for the
+// model M added last, such as Through[models.Post, models.Comment]("comments",
+// "body"). A column through a relationship given to [Search.Add], such as
+// "comments.body", does the same, but Through knows the related model, so
+// [Search.IgnoreCase] lowers its columns on every database. relation may be a
+// nested path, such as "posts.user", with R the last model. Through panics
+// when the model added last isn't M, when M has no such relationship to R,
+// or when R has no such column.
+func (s *Search) Through[M, R any](relation string, columns ...string) *Search {
+	c := s.clone()
+	last := c.last("Through")
+	e, ok := c.entries[last].(modelEntry[M])
+	if !ok {
+		panic(fmt.Sprintf("crossmodelsearch: Through[%s, ...] applies to the model added last, which is %s", reflect.TypeFor[M]().Name(), c.entries[last].model().Name()))
+	}
+	c.entries[last] = through[M, R](e, relation, columns)
+
+	return c
+}
+
 // AddFullText searches every model M with the database's full-text search on
 // columns, which need one full-text index together. On SQLite, which has no
 // full-text search, each word must appear in one of the columns, and a word
@@ -384,6 +404,11 @@ func (s *Search) plan(ctx context.Context) *plan {
 		p.operator = "="
 	}
 	wildcards := func(term string) string {
+		if s.exact {
+			return term
+		}
+		// The terms' own %, _, and \ match themselves.
+		term = likeEscaper.Replace(term)
 		if s.beginWithWildcard {
 			term = "%" + term
 		}
