@@ -46,17 +46,14 @@ go mod tidy -diff
 go vet ./...
 go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 go test -race ./...
-(cd examples/docs && go test ./...)
+(cd examples/app && go test ./...)
 go -C scripts/check-module-archive run .
-pnpm install --frozen-lockfile && pnpm docs:build
 ```
 
 - **Add tests!** - Your patch won't be accepted if it doesn't have tests. Check that a new test can fail: break the behavior it covers, run `go test ./...`, and see it go red before you revert. `scripts/mutations.json` lists such breaks for the existing tests.
 
 - **Document every exported identifier** - Every exported function, method, type, and variable has a doc comment.
 
-- **Keep the guide's examples compiling** - The module in `examples/docs` compiles every `go [Laravel Go]` example in `docs/` against the models in `examples/docs/models`, and checks that each is formatted with gofmt. A line that starts with `# ` compiles with the example but is hidden on the docs site, so use it to define values the example needs instead of leaving the example uncompiled.
-
-- **Document any change in behaviour** - Make sure the `README.md`, the pages in `docs/` and the `CHANGELOG.md` are kept up-to-date.
+- **Document any change in behaviour** - Make sure the `CHANGELOG.md` is kept up-to-date, and open a pull request on the [documentation](https://github.com/protonemedia/laravel-cross-eloquent-search/tree/master/docs), whose CI compiles every Laravel Go example, when a change affects it.
 
 - **Consider our release cycle** - We try to follow [SemVer v2.0.0](https://semver.org/). Randomly breaking public APIs is not an option. The module supports every `go.laravel.com` release from the one its `go.mod` requires, and CI tests that release and the newest one.
