@@ -2,7 +2,7 @@
 
 All notable changes to `laravel-go-cross-model-search` will be documented in this file.
 
-## Unreleased
+## 0.1.0-beta.1 - 2026-12-12
 
 The first beta of Cross Model Search for Laravel Go. Releases before 1.0 may include breaking changes to its API.
 
