@@ -132,13 +132,13 @@ func through[M, R any](e modelEntry[M], relation string, columns []string) model
 	}
 	// Check the relationship and the columns now, so a typo panics where the
 	// search adds them.
-	e.query.WhereHas(relation, func(q *model.Builder[R]) *model.Builder[R] { return q })
+	e.query.HasWhere(relation, func(q *model.Builder[R]) *model.Builder[R] { return q })
 	for _, column := range columns {
 		model.Query[R]().Select(column)
 	}
 	table := tableName[R]()
 	e.related = append(slices.Clip(e.related), func(q *model.Builder[M], p *plan, fail *error) *model.Builder[M] {
-		return q.OrWhereHas(relation, func(q *model.Builder[R]) *model.Builder[R] {
+		return q.OrHasWhere(relation, func(q *model.Builder[R]) *model.Builder[R] {
 			return q.WhereGroup(func(q *model.Builder[R]) *model.Builder[R] {
 				for _, column := range columns {
 					q = matchColumn(q, p, table, column, fail)

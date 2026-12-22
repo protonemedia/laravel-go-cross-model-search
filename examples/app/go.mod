@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/protonemedia/laravel-go-cross-model-search v0.0.0-00010101000000-000000000000
-	go.laravel.com v0.3.0
+	go.laravel.com v0.4.0
 )
 
 require (

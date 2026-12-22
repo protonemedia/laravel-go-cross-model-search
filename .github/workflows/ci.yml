@@ -67,8 +67,8 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    # go.mod requires go.laravel.com v0.3.0, the oldest release the module accepts.
-                    - name: go.laravel.com v0.3.0
+                    # go.mod requires go.laravel.com v0.4.0, the oldest release the module accepts.
+                    - name: go.laravel.com v0.4.0
                     - name: newest go.laravel.com
                       upgrade: true
 
@@ -95,7 +95,7 @@ jobs:
               run: go test -race -cover ./...
 
     smoke:
-        name: Smoke Tests (${{ matrix.database }})
+        name: Smoke Tests (${{ matrix.database }}, ${{ matrix.framework }})
         runs-on: ubuntu-latest
         timeout-minutes: 20
         permissions:
@@ -103,12 +103,15 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
+                database: [SQLite, PostgreSQL, MySQL]
+                framework: [go.laravel.com v0.4.0, newest go.laravel.com]
                 include:
-                    - database: SQLite
                     - database: PostgreSQL
                       url: postgres://postgres:password@127.0.0.1:5432/search
                     - database: MySQL
                       url: mysql://root:password@127.0.0.1:3306/search
+                    - framework: newest go.laravel.com
+                      upgrade: true
 
         services:
             postgres:
@@ -140,6 +143,11 @@ jobs:
               with:
                   go-version-file: go.mod
                   cache-dependency-path: '**/go.sum'
+
+            - name: Select the newest go.laravel.com
+              if: matrix.upgrade
+              working-directory: examples/app
+              run: go get go.laravel.com@latest && go mod tidy
 
             # A minimal application searches through the module over HTTP, on each database.
             - name: Run the smoke tests
