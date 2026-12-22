@@ -12,7 +12,7 @@ Using Laravel PHP? Use [Laravel Cross Eloquent Search](https://github.com/proton
 The module is in beta, so the command names its version:
 
 ```bash
-go get github.com/protonemedia/laravel-go-cross-model-search@v0.1.0-beta.1
+go get github.com/protonemedia/laravel-go-cross-model-search@v0.1.0-beta.2
 go mod tidy
 ```
 

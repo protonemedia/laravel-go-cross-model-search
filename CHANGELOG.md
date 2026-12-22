@@ -2,9 +2,11 @@
 
 All notable changes to `laravel-go-cross-model-search` will be documented in this file.
 
-## [Unreleased](https://github.com/protonemedia/laravel-go-cross-model-search/compare/v0.1.0-beta.1...main)
+## [Unreleased](https://github.com/protonemedia/laravel-go-cross-model-search/compare/v0.1.0-beta.2...main)
 
-- Support Laravel Go 0.4 and 0.5. Laravel Go 0.4 renamed the `WhereHas` and `OrWhereHas` methods that `Through` uses, so the module now requires Laravel Go 0.4 and no longer supports Laravel Go 0.3.
+## 0.1.0-beta.2 - 2026-12-22
+
+- Support Laravel Go 0.4 and 0.5. Laravel Go 0.4 renamed the `WhereHas` and `OrWhereHas` methods that `Through` uses, so the module now requires Laravel Go 0.4. Applications on Laravel Go 0.3 should stay on 0.1.0-beta.1.
 
 ## 0.1.0-beta.1 - 2026-12-12
 

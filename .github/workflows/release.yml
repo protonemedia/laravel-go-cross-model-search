@@ -1,0 +1,76 @@
+name: Release
+
+on:
+    workflow_dispatch:
+        inputs:
+            version:
+                description: 'Version from CHANGELOG.md, such as 0.1.0-beta.2 (no leading v)'
+                required: true
+                type: string
+
+permissions: {}
+
+jobs:
+    release:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        if: github.repository == 'protonemedia/laravel-go-cross-model-search'
+
+        permissions:
+            actions: read
+            contents: write
+
+        env:
+            VERSION: ${{ inputs.version }}
+            MODULE: github.com/protonemedia/laravel-go-cross-model-search
+            GH_TOKEN: ${{ github.token }}
+
+        steps:
+            - name: Harden runner
+              uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+              with:
+                  egress-policy: audit
+
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # The README's install command and the CHANGELOG section land on main in a pull request first.
+            - name: Check version, branch, and CI
+              run: |
+                  fail() {
+                      echo "::error::$1"
+                      exit 1
+                  }
+
+                  [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]] || fail "Invalid version $VERSION, expected X.Y.Z or X.Y.Z-suffix without a leading v"
+                  [ "$GITHUB_REF" = refs/heads/main ] || fail "Releases must be cut from main, not $GITHUB_REF_NAME"
+                  awk -v heading="## $VERSION" '$0 == heading || index($0, heading " ") == 1 { found = 1 } END { exit !found }' CHANGELOG.md \
+                      || fail "CHANGELOG.md has no section for $VERSION"
+                  ! git ls-remote --tags --exit-code origin "refs/tags/v$VERSION" >/dev/null || fail "Tag v$VERSION already exists"
+
+                  runs=$(gh run list --commit "$GITHUB_SHA" --event push --json workflowName,status,conclusion)
+                  jq -r '.[] | "\(.workflowName): \(if .status == "completed" then .conclusion else .status end)"' <<<"$runs"
+                  jq -e 'length > 0 and all(.conclusion == "success")' <<<"$runs" >/dev/null \
+                      || fail "CI has not passed on ${GITHUB_SHA::7}, wait for it to finish or fix it first"
+
+            # Pushing the tag publishes the module: the Go module proxy serves any tagged version of a public repository.
+            - name: Tag and create GitHub release
+              run: |
+                  awk -v heading="## $VERSION" '$0 == heading || index($0, heading " ") == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md \
+                      | sed -e '/./,$!d' > "$RUNNER_TEMP/notes.md"
+
+                  flags=(--target "$GITHUB_SHA" --title "Cross Model Search for Laravel Go $VERSION" --notes-file "$RUNNER_TEMP/notes.md")
+                  [[ "$VERSION" == *-* ]] && flags+=(--prerelease)
+                  gh release create "v$VERSION" "${flags[@]}"
+
+            # Asking the proxy for the version caches it right away, and pkg.go.dev picks it up from there.
+            - name: Request the version from the Go module proxy
+              run: |
+                  for attempt in 1 2 3 4 5 6; do
+                      curl -fsS "https://proxy.golang.org/$MODULE/@v/v$VERSION.info" && exit 0
+                      sleep 10
+                  done
+                  echo "::error::The Go module proxy doesn't serve $MODULE v$VERSION yet"
+                  exit 1
