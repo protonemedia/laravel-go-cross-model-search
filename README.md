@@ -16,7 +16,7 @@ go get github.com/protonemedia/laravel-go-cross-model-search@v0.1.0-beta.1
 go mod tidy
 ```
 
-The module requires Go 1.27 or higher and Laravel Go 0.3, with MySQL 8.0+, PostgreSQL 12+, or SQLite 3. It needs no registration.
+The module requires Go 1.27 or higher and Laravel Go 0.4 or 0.5, with MySQL 8.0+, PostgreSQL 12+, or SQLite 3. It needs no registration.
 
 ## Documentation
 
