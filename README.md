@@ -12,11 +12,11 @@ Using Laravel PHP? Use [Laravel Cross Eloquent Search](https://github.com/proton
 The module is in beta, so the command names its version:
 
 ```bash
-go get github.com/protonemedia/laravel-go-cross-model-search@v0.1.0-beta.2
+go get github.com/protonemedia/laravel-go-cross-model-search@v0.1.0-beta.3
 go mod tidy
 ```
 
-The module requires Go 1.27 or higher and Laravel Go 0.4 or 0.5, with MySQL 8.0+, PostgreSQL 12+, or SQLite 3. It needs no registration.
+The module requires Go 1.27 or higher and Laravel Go 0.4 to 0.7, with MySQL 8.0+, PostgreSQL 12+, or SQLite 3. It needs no registration.
 
 ## Documentation
 
