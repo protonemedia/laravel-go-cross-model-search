@@ -2,7 +2,11 @@
 
 All notable changes to `laravel-go-cross-model-search` will be documented in this file.
 
-## [Unreleased](https://github.com/protonemedia/laravel-go-cross-model-search/compare/v0.1.0-beta.2...main)
+## [Unreleased](https://github.com/protonemedia/laravel-go-cross-model-search/compare/v0.1.0-beta.3...main)
+
+## 0.1.0-beta.3 - 2026-12-27
+
+- Support Laravel Go 0.6 and 0.7. The module still requires Laravel Go 0.4, and its API is unchanged.
 
 ## 0.1.0-beta.2 - 2026-12-22
 
